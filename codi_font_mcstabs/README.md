@@ -6,10 +6,8 @@ Taules i gràfics per a anàlisis clíniques, llestos per a Word i PDF.
 
 ```r
 install.packages("remotes")
-remotes::install_github("USUARI/mcstabs")
+remotes::install_github("MCS-UAB/mcstabs")
 ```
-
-(Canvia `USUARI` pel nom de l'usuari de GitHub.)
 
 ## Funcions
 
