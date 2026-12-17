@@ -1,0 +1,347 @@
+---
+title: "Manual de plot_indep(): gràfics de grups independents"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Manual de plot_indep(): gràfics de grups independents}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE,
+                      fig.width = 6, fig.height = 4, dpi = 150)
+library(mcstabs)
+```
+
+## Per a què serveix
+
+`plot_indep()` fa **un gràfic per a cada variable** amb els **grups a l'eix
+horitzontal**. Serveix per veure les diferències entre grups independents
+(cada persona és només en un grup, per exemple homes i dones).
+
+És la parella gràfica de `tab_indep()`: s'escriu igual, fa servir les
+mateixes variables i posa a dalt el **mateix p-valor** que hi ha a la taula.
+
+## Dades dels exemples
+
+Tots els exemples fan servir la base de dades `lung`, que ve amb el paquet
+`survival` (s'instal·la amb R):
+
+```{r}
+d <- survival::lung
+d$sex    <- factor(d$sex,    levels = 1:2, labels = c("Home", "Dona"))
+d$status <- factor(d$status, levels = 1:2, labels = c("Viu", "Mort"))
+# ECOG en 3 grups, per als exemples amb 3 grups
+d$ecog_g <- factor(ifelse(d$ph.ecog >= 2, "2-3", d$ph.ecog),
+                   levels = c("0", "1", "2-3"))
+d <- d[!is.na(d$ecog_g), ]   # 1 persona sense ECOG
+```
+
+## Exemple ràpid
+
+```{r}
+plot_indep(d, vars = c("age" = "Edat (anys)"), group = "sex")
+```
+
+## Com és el gràfic
+
+- **A dalt**: el nom de la variable i, a sota, el **p-valor** amb la prova
+  que s'ha fet entre parèntesis.
+- **Eix horitzontal**: un lloc per a cada grup, cadascun amb el **seu
+  color**. Sota el nom de cada grup surt la **n**: el nombre de persones
+  que tenen la dada d'aquella variable. A sota de tot, en negreta, el
+  **nom de la variable de grup** (p. ex. *Sexe*).
+- El tipus de gràfic depèn del tipus de variable:
+
+| Variable | Gràfic |
+|----------------------------------------------|----------------------------------------------|
+| Numèrica (contínua, discreta o asimètrica) | Boxplot per grup (es pot canviar amb `plot`) |
+| Categòrica | Una barra per grup, amb el % de cada categoria |
+
+**Com es llegeix un boxplot**
+
+- La **línia gruixuda** del mig és la **mediana**.
+- La **caixa** va del primer quartil (Q1) al tercer (Q3): hi ha la meitat
+  central de les persones.
+- Les **línies** (bigotis) arriben fins al valor més extrem que no s'allunya
+  més d'1.5 vegades l'alçada de la caixa.
+- Els **punts** que queden més enllà són valors extrems i es dibuixen sols.
+
+**Com es llegeix una barra de categòriques**
+
+- Cada barra és un grup i arriba al **100%**.
+- Cada color és una categoria. La primera categoria queda a sota.
+- Dins de cada tros hi ha escrit el **% d'aquella categoria dins del grup**
+  (per exemple, el % de morts entre els homes i el % de morts entre les
+  dones).
+
+## Quina prova es fa
+
+La mateixa que a `tab_indep()`, amb les mateixes regles:
+
+| Variable | 2 grups | 3 grups o més |
+|----------------------------------------------|----------------------|----------------------|
+| Contínua, normal | t de Welch | ANOVA de Welch |
+| Contínua no normal | U de Mann-Whitney | Kruskal-Wallis |
+| Discreta o asimètrica (sempre) | U de Mann-Whitney | Kruskal-Wallis |
+| Categòrica, es compleix la regla de Cochran | khi quadrat | khi quadrat |
+| Categòrica, no es compleix la regla de Cochran | exacta de Fisher | exacta de Fisher |
+
+El manual de `tab_indep()` explica com es decideix cada pas
+(`mcs_manual("tab_indep")`). Al gràfic no hi ha post-hoc.
+
+## Com s'escriu
+
+```r
+plot_indep(data, vars = NULL, group, type = NULL, test = NULL,
+           plot = "box", points = FALSE, position = "stack",
+           digits = 1, colors = NULL, p = TRUE, p_digits = 3, combine = FALSE, ncol = NULL,
+           language = NULL, theme = NULL)
+```
+
+Els arguments obligatoris són `data` i `group`. Tots els altres tenen un
+valor per defecte i només cal escriure'ls si el vols canviar.
+
+| Argument | Què fa | Per defecte |
+|----------------------|----------------------------------------------|------------------------------|
+| `data` | Les dades (un `data.frame`). | Obligatori |
+| `group` | La variable que separa els grups (2 o més). | Obligatori |
+| `vars` | Les variables (un gràfic per variable) i el nom que es veu. | Totes les columnes menys `group` |
+| `type` | Canvia el tipus d'una variable. | La funció el tria sola |
+| `test` | Força la prova paramètrica o no paramètrica. | La funció la tria sola |
+| `plot` | Gràfic de les variables numèriques. | `"box"` (boxplot) |
+| `points` | Dibuixa cada persona com un punt. | `FALSE` (no) |
+| `position` | Barres de les categòriques: apilades o una al costat de l'altra. | `"stack"` (apilades) |
+| `digits` | Decimals dels % escrits a les barres de les categòriques. | `1` |
+| `colors` | Colors dels grups o de les categories. | Blau, taronja, verd, groc... |
+| `p` | Posa el p-valor a dalt. | `TRUE` (surt) |
+| `p_digits` | Decimals del p-valor. | `3` |
+| `combine` | Ajunta tots els gràfics en una sola figura. | `FALSE` (un gràfic per variable) |
+| `ncol` | Columnes de la figura quan `combine = TRUE`. | `2` |
+| `language` | Idioma dels noms de les proves. | `"ca"` |
+| `theme` | Estil visual. | `"mcs"` |
+
+`vars`, `type`, `test`, `p_digits`, `language` i `theme` funcionen
+exactament igual que a `tab_indep()` (vegeu el seu manual). Aquí s'expliquen
+els arguments nous.
+
+### `group`: els grups de l'eix horitzontal
+
+- És obligatori i ha de tenir **2 grups o més**.
+- Els grups surten en l'ordre dels nivells si és un **factor**, en ordre
+  **alfabètic** si és **text**, i en ordre numèric si és un **número**. Per
+  triar l'ordre, converteix-la en factor:
+  `factor(d$sex, levels = c(2, 1), labels = c("Dona", "Home"))`.
+- Les persones que no tenen el grup informat no surten al gràfic, i surt un
+  avís que diu quantes són.
+- Sota l'eix surt el nom de la variable de grup. Per defecte és el nom de
+  la columna (p. ex. *sex*). Per posar-hi un altre nom, escriu-lo com a
+  `vars`: `group = c("sex" = "Sexe")`.
+
+### `plot`: gràfic de les numèriques
+
+| Opció | Què dibuixa |
+|----------------------|-------------------------------------------------------------|
+| `"box"` (per defecte) | Boxplot: mediana, quartils i valors extrems. |
+| `"bar"` | Barra fins a la **mitjana**, amb una línia de ± 1 **desviació estàndard**. |
+| `"violin"` | Violí: la forma de la distribució, amb un boxplot estret a dins. |
+
+El boxplot és el més recomanable: la barra només ensenya la mitjana i amaga
+com es reparteixen les dades.
+
+### `points`: veure cada persona
+
+- `FALSE` (per defecte): no surten.
+- `TRUE`: cada persona és un punt, una mica separat dels altres perquè es
+  vegin tots. Al boxplot, els valors extrems ja no es dibuixen a part
+  (ja hi són com a punts). Només afecta les variables numèriques.
+
+### `position`: barres de les categòriques
+
+| Opció | Què dibuixa |
+|----------------------|-------------------------------------------------------------|
+| `"stack"` (per defecte) | Una barra per grup que arriba al 100%, dividida per categories. |
+| `"dodge"` | Dins de cada grup, una barra per categoria, una al costat de l'altra. |
+
+En tots dos casos, els % són **dins de cada grup** (cada grup suma 100%).
+
+### `digits`: decimals dels percentatges
+
+Per defecte, 1: els % de les barres surten com *41.3%*. Amb `digits = 0`,
+surten com *41%*.
+
+### `colors`: colors dels gràfics
+
+- `NULL` (per defecte): colors del tema, en aquest ordre: blau, taronja,
+  verd, groc, lila, turquesa, vermell i marró.
+- A les **numèriques**, cada **grup** té un color (el primer grup, el primer
+  color...). A les **categòriques**, cada **categoria** té un color.
+- Per triar-los tu, posa'ls en ordre, amb el nom en anglès o el codi:
+  `colors = c("steelblue", "tomato")` o `colors = c("#4472C4", "#ED7D31")`.
+- Si hi ha més grups que colors, els colors es repeteixen.
+
+### `p`: el p-valor
+
+- `TRUE` (per defecte): surt a dalt, per exemple *p = 0.012 (t de Welch)*.
+  Si és més petit que 0.001, surt *p < 0.001*. Si no es pot fer cap prova,
+  surt *p = -*.
+- `FALSE`: no surt.
+
+### `combine` i `ncol`: un gràfic o tots junts
+
+- `combine = FALSE` (per defecte): **un gràfic per variable**. En fer Knit,
+  cada gràfic surt com una figura separada, un darrere l'altre.
+- `combine = TRUE`: tots els gràfics en **una sola figura**, en forma de
+  quadrícula de `ncol` columnes (2 per defecte).
+
+## Valors que falten (mancants)
+
+- Cada gràfic es fa amb les persones que tenen la dada d'aquella variable.
+  La **n** sota cada grup diu quantes són.
+
+## Fer servir els gràfics en un Rmd (Knit a Word)
+
+Escriu `plot_indep(...)` en un bloc de codi i el gràfic surt al document en
+fer **Knit**. La mida de la figura es tria a la capçalera del bloc, en
+polzades, amb `fig.width` (amplada) i `fig.height` (alçada). Per a una
+pàgina A4 vertical, l'amplada màxima és d'unes 6.3 polzades.
+
+````
+---
+title: "Informe"
+output: word_document
+---
+
+`r ''````{r, echo = FALSE, fig.width = 6.3, fig.height = 4}
+library(mcstabs)
+d <- survival::lung
+d$sex <- factor(d$sex, levels = 1:2, labels = c("Home", "Dona"))
+plot_indep(d, vars = c("age" = "Edat (anys)", "wt.loss" = "Pèrdua de pes"),
+           group = "sex")
+```
+````
+
+Amb `combine = TRUE`, fes la figura més alta perquè hi càpiguen totes les
+files: per exemple, `fig.height = 4` per cada fila de gràfics.
+
+## Guardar el gràfic en Word o PDF sense Rmd
+
+```r
+g <- plot_indep(d, vars = c("age" = "Edat (anys)"), group = "sex")
+export_word(g, "grafic.docx")
+```
+
+El gràfic es guarda a l'amplada d'una pàgina A4 vertical (6.3 × 4
+polzades). Per canviar la mida: `width` i `height`, p. ex.
+`export_word(g, "grafic.docx", height = 5)`. Si hi ha diverses variables,
+els gràfics surten l'un a sota de l'altre (o en una sola figura si has fet
+servir `combine = TRUE`).
+
+Per guardar la taula i el gràfic **en el mateix document**, posa'ls en una
+llista; surten en aquest ordre:
+
+```r
+t <- tab_indep(d, vars = c("age" = "Edat (anys)"), group = "sex")
+export_word(list(t, g), "taula_i_grafic.docx")
+```
+
+Per fer-ho en **PDF**, el mateix amb `export_pdf()`:
+`export_pdf(list(t, g), "taula_i_grafic.pdf")`. Necessita el paquet
+`doconv` (instal·la'l un cop amb `install.packages("doconv")`) i tenir
+Microsoft Word o LibreOffice a l'ordinador.
+
+## Guardar un gràfic com a imatge sense Rmd
+
+Un sol gràfic es pot guardar amb `ggplot2::ggsave()`:
+
+```r
+g <- plot_indep(d, vars = c("age" = "Edat (anys)"), group = "sex")
+ggplot2::ggsave("edat_sexe.png", g, width = 6, height = 4, dpi = 300)
+```
+
+Amb diverses variables, el resultat és una llista: tria'n un pel nom de la
+variable, p. ex. `g <- plot_indep(...)` i `g[["age"]]`.
+
+## Retocar un gràfic
+
+Cada gràfic és un gràfic de `ggplot2`, i s'hi poden afegir canvis amb `+`.
+Per exemple, posar un text a l'eix vertical:
+
+```r
+plot_indep(d, vars = c("age" = "Edat (anys)"), group = "sex") +
+  ggplot2::labs(y = "Anys")
+```
+
+## Veure la prova i el p-valor exacte
+
+```r
+g <- plot_indep(d, vars = c("age", "wt.loss", "status"), group = "ecog_g")
+attr(g, "tests")
+```
+
+## Més exemples
+
+### 1. Tres grups, diverses variables, en una sola figura
+
+```{r, fig.width = 6.3, fig.height = 7.5}
+plot_indep(
+  d,
+  vars    = c("age"      = "Edat (anys)",
+              "wt.loss"  = "Pèrdua de pes (lliures)",
+              "ph.karno" = "Karnofsky (metge)",
+              "status"   = "Estat final"),
+  group   = c("ecog_g" = "ECOG"),
+  combine = TRUE
+)
+```
+
+### 2. Violí amb els punts de cada persona
+
+```{r}
+plot_indep(d, vars = c("age" = "Edat (anys)"), group = c("ecog_g" = "ECOG"),
+           plot = "violin", points = TRUE)
+```
+
+### 3. Barra amb la mitjana i la desviació estàndard
+
+```{r}
+plot_indep(d, vars = c("age" = "Edat (anys)"), group = "sex", plot = "bar")
+```
+
+### 4. Categòrica amb les barres una al costat de l'altra
+
+```{r}
+plot_indep(d, vars = c("status" = "Estat final"), group = c("ecog_g" = "ECOG"),
+           position = "dodge")
+```
+
+### 5. Els teus colors
+
+```{r}
+plot_indep(d, vars = c("status" = "Estat final"), group = c("sex" = "Sexe"),
+           colors = c("seagreen", "grey60"))
+```
+
+### 6. En anglès
+
+```{r}
+plot_indep(d, vars = c("age" = "Age (years)"), group = c("sex" = "Sex"),
+           language = "en")
+```
+
+## Errors habituals
+
+| Missatge | Què has de fer |
+|------------------------------------|----------------------------------------------------|
+| *No es pot fer el gràfic de ...* (avís) | No hi ha dades per dibuixar (p. ex. la variable és tota NA). El gràfic surt buit amb el motiu escrit al mig. Revisa la variable amb `summary(data)`. |
+| *... té valors infinits (`Inf` o `-Inf`)* | Alguna variable té un valor infinit, normalment per una divisió per zero. Troba'l amb `summary(data)` i converteix-lo en `NA`: `data$x[is.infinite(data$x)] <- NA` (canvia `x` pel nom de la variable). |
+| *Cal indicar `group`* | Afegeix la variable que separa els grups, p. ex. `group = "sex"`. |
+| *`group` ha de ser el nom d'una columna de `data`* | Escriu el nom entre cometes, p. ex. `group = "sex"`, i comprova que existeix amb `names(data)`. |
+| *... ha de tenir com a mínim 2 grups* | La variable de grup només té un valor (potser per un filtre). Revisa-la amb `table(data$sex)`. |
+| *La variable de grup no pot ser també a `vars`* | Treu la variable de grup de `vars`. |
+| *Aquestes variables no són a `data`* | Algun nom de `vars` està mal escrit. Mira els noms correctes amb `names(data)`. |
+| *`plot` ha de ser "box", "bar" o "violin", no ...* | A `plot` només pots posar `"box"`, `"bar"` o `"violin"`. |
+| *`position` ha de ser "stack" o "dodge", no ...* | A `position` només pots posar `"stack"` o `"dodge"`. |
+| *`colors` ha de ser un vector de colors* | Algun color està mal escrit. Fes servir noms en anglès (`"red"`) o codis (`"#4472C4"`). |
+| *`points` ha de ser `TRUE` o `FALSE`* | Escriu `points = TRUE` o `points = FALSE`, sense cometes. Igual per a `p` i `combine`. |
+| Els gràfics surten aixafats al Word | Fes la figura més gran amb `fig.height` a la capçalera del bloc (vegeu *Fer servir els gràfics en un Rmd*). |
