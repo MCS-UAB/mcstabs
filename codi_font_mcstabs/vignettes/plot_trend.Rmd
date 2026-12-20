@@ -1,0 +1,231 @@
+---
+title: "Manual de plot_trend(): gràfics de tendència"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Manual de plot_trend(): gràfics de tendència}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE,
+                      fig.width = 6.3, fig.height = 4, dpi = 150)
+library(mcstabs)
+```
+
+## Per a què serveix
+
+`plot_trend()` fa **un gràfic per a cada variable** amb les categories d'una
+variable **amb ordre** a l'eix horitzontal (per exemple grups d'edat <60,
+60-69, 70+). Serveix per **veure** si, a mesura que pugem de categoria, el
+resultat puja o baixa de manera ordenada (**tendència**).
+
+És la parella gràfica de `tab_trend()`: s'escriu igual i posa a dalt la
+**mateixa p de tendència i la mateixa R²** que hi ha a la taula.
+
+## Dades dels exemples
+
+Les mateixes que al manual de `tab_trend()`: la base de dades `lung`, que ve
+amb el paquet `survival` (s'instal·la amb R). L'edat es posa en 3 grups:
+
+```{r}
+d <- survival::lung
+d$edat_g <- cut(d$age, c(0, 60, 70, Inf), right = FALSE,
+                labels = c("<60", "60-69", "70+"))
+d$status <- factor(d$status, levels = 1:2, labels = c("Viu", "Mort"))
+# ECOG: categòrica amb ordre (factor ordenat)
+d$ECOG   <- factor(d$ph.ecog, levels = 0:3, ordered = TRUE)
+```
+
+## Exemple ràpid
+
+```{r}
+plot_trend(d, vars = c("meal.cal" = "Calories per àpat"),
+           group = c("edat_g" = "Edat (anys)"), type = c(meal.cal = "skewed"))
+```
+
+## Com és el gràfic
+
+- **A dalt**: el nom de la variable i, a sota, la **p de tendència** i la
+  **R²** (quan n'hi ha), i quina prova s'ha fet. Són les mateixes que a
+  `tab_trend()`, amb les mateixes regles (vegeu `mcs_manual("tab_trend")`).
+- **Eix horitzontal**: les categories, **en ordre**. Sota cada categoria
+  surt la **n** (persones amb la dada d'aquella variable) i, sota de tot, en
+  negreta, el **nom de la variable** de `group`.
+
+**Variables numèriques**
+
+- Cada **punt gris** és una persona. Els punts d'una mateixa categoria es
+  separen una mica de costat perquè es vegin tots (la posició de costat no
+  vol dir res; només compta l'altura).
+- La **línia vermella** uneix les **mitjanes** de les categories. Si puja o
+  baixa de manera ordenada, hi ha tendència; si és plana o fa ziga-zaga,
+  no.
+
+**Variables categòriques**
+
+- Una barra per categoria que arriba al **100%**, dividida per les
+  categories de la variable, amb el **%** escrit a dins, com a
+  `plot_indep()`. Si una part de la barra creix (o es fa petita) d'una
+  categoria a la següent, hi ha tendència.
+
+## Com s'escriu
+
+```r
+plot_trend(data, vars = NULL, group, type = NULL, test = NULL,
+           plot = "points", digits = 1, colors = NULL, p = TRUE,
+           p_digits = 3, combine = FALSE, ncol = NULL,
+           language = NULL, theme = NULL)
+```
+
+Els arguments obligatoris són `data` i `group`.
+
+| Argument | Què fa | Per defecte |
+|----------------------|----------------------------------------------|------------------------------|
+| `data` | Les dades (un `data.frame`). | Obligatori |
+| `group` | La variable amb ordre de l'eix horitzontal. | Obligatori |
+| `vars` | Les variables (un gràfic per variable) i el nom que es veu. | Totes les columnes menys `group` |
+| `type` | Canvia el tipus d'una variable. | La funció el tria sola |
+| `test` | Força la prova. | La funció la tria sola |
+| `plot` | Gràfic de les numèriques: punts o boxplot. | `"points"` |
+| `digits` | Decimals dels % de les categòriques. | `1` |
+| `colors` | Colors de les categories (i del boxplot). | Blau, taronja, verd, groc... |
+| `p` | Posa la p de tendència i la R² a dalt. | `TRUE` (surten) |
+| `p_digits` | Decimals del p-valor. | `3` |
+| `combine` | Ajunta tots els gràfics en una sola figura. | `FALSE` (un gràfic per variable) |
+| `ncol` | Columnes de la figura quan `combine = TRUE`. | `2` |
+| `language` | Idioma dels textos i de la prova. | `"ca"` |
+| `theme` | Estil visual. | `"mcs"` |
+
+`vars`, `type` i `test` funcionen exactament igual que a `tab_trend()`.
+`digits`, `colors`, `p_digits`, `combine`, `ncol`, `language` i `theme`,
+igual que a `plot_indep()`. Aquí s'expliquen els que canvien.
+
+### `group`: la variable amb ordre
+
+- És obligatori. L'ordre de les categories és el mateix que a `tab_trend()`:
+  el dels nivells si és un **factor**. Si és **text**, s'ordena
+  alfabèticament (surt un avís): converteix-la abans en factor amb l'ordre
+  bo, p. ex. `factor(d$dosi, levels = c("Baixa", "Mitjana", "Alta"))`.
+- Sota l'eix surt el nom de la columna (p. ex. *edat_g*). Per posar-hi un
+  altre nom, escriu-lo com a `vars`: `group = c("edat_g" = "Edat (anys)")`.
+
+### `plot`: gràfic de les numèriques
+
+| Opció | Què dibuixa |
+|----------------------|-------------------------------------------------------------|
+| `"points"` (per defecte) | Un punt gris per persona i la línia vermella de les mitjanes. |
+| `"box"` | Un boxplot per categoria i la mateixa línia vermella. Va bé quan hi ha tantes persones que els punts no deixen veure res. |
+
+### `p`: p de tendència i R²
+
+- `TRUE` (per defecte): surten a dalt, amb la prova a sota.
+- `FALSE`: no surten.
+
+## Valors que falten (mancants)
+
+- Cada gràfic es fa amb les persones que tenen la dada d'aquella variable.
+  La **n** sota cada categoria diu quantes són.
+- Les persones sense `group` no surten (i surt un avís).
+
+## Fer servir els gràfics en un Rmd (Knit a Word)
+
+Com amb `plot_indep()`: escriu `plot_trend(...)` en un bloc de codi i tria
+la mida de la figura a la capçalera del bloc, amb `fig.width` (amplada) i
+`fig.height` (alçada), en polzades. Per a una pàgina A4 vertical, l'amplada
+màxima és d'unes 6.3 polzades.
+
+````
+---
+title: "Informe"
+output: word_document
+---
+
+`r ''````{r, echo = FALSE, fig.width = 6.3, fig.height = 4}
+library(mcstabs)
+d <- survival::lung
+d$edat_g <- cut(d$age, c(0, 60, 70, Inf), right = FALSE,
+                labels = c("<60", "60-69", "70+"))
+plot_trend(d, vars = c("meal.cal" = "Calories per àpat"),
+           group = c("edat_g" = "Edat (anys)"))
+```
+````
+
+## Guardar el gràfic en Word o PDF sense Rmd
+
+```r
+g <- plot_trend(d, vars = c("meal.cal" = "Calories per àpat"), group = "edat_g")
+export_word(g, "grafic.docx")
+```
+
+El gràfic es guarda a l'amplada d'una pàgina A4 vertical (6.3 × 4
+polzades). Per canviar la mida: `width` i `height`, p. ex.
+`export_word(g, "grafic.docx", height = 5)`. Si hi ha diverses variables,
+els gràfics surten l'un a sota de l'altre (o en una sola figura si has fet
+servir `combine = TRUE`).
+
+Per guardar la taula i el gràfic **en el mateix document**, posa'ls en una
+llista; surten en aquest ordre:
+
+```r
+t <- tab_trend(d, vars = c("meal.cal" = "Calories per àpat"), group = "edat_g")
+export_word(list(t, g), "taula_i_grafic.docx")
+```
+
+Per fer-ho en **PDF**, el mateix amb `export_pdf()`:
+`export_pdf(list(t, g), "taula_i_grafic.pdf")`. Necessita el paquet
+`doconv` (instal·la'l un cop amb `install.packages("doconv")`) i tenir
+Microsoft Word o LibreOffice a l'ordinador.
+
+## Guardar un gràfic com a imatge sense Rmd
+
+```r
+g <- plot_trend(d, vars = c("meal.cal" = "Calories per àpat"), group = "edat_g")
+ggplot2::ggsave("calories_edat.png", g, width = 6.3, height = 4, dpi = 300)
+```
+
+## Veure la prova i el p-valor exacte
+
+```r
+g <- plot_trend(d, vars = c("meal.cal", "status"), group = "edat_g")
+attr(g, "tests")
+```
+
+## Més exemples
+
+### 1. Diverses variables en una sola figura
+
+```{r, fig.height = 7.5}
+plot_trend(
+  d,
+  vars  = c("meal.cal" = "Calories per àpat",
+            "wt.loss"  = "Pèrdua de pes (lliures)",
+            "status"   = "Estat final",
+            "ECOG"     = "ECOG"),
+  group   = c("edat_g" = "Edat (anys)"),
+  type    = c(meal.cal = "skewed"),
+  combine = TRUE
+)
+```
+
+### 2. Boxplot per categoria
+
+```{r}
+plot_trend(d, vars = c("meal.cal" = "Calories per àpat"),
+           group = c("edat_g" = "Edat (anys)"), plot = "box")
+```
+
+## Errors habituals
+
+| Missatge | Què has de fer |
+|------------------------------------|----------------------------------------------------|
+| *No es pot fer el gràfic de ...* (avís) | No hi ha dades per dibuixar (p. ex. la variable és tota NA). El gràfic surt buit amb el motiu escrit al mig. Revisa la variable amb `summary(data)`. |
+| *... té valors infinits (`Inf` o `-Inf`)* | Alguna variable té un valor infinit, normalment per una divisió per zero. Troba'l amb `summary(data)` i converteix-lo en `NA`: `data$x[is.infinite(data$x)] <- NA` (canvia `x` pel nom de la variable). |
+| *Cal indicar `group`* | Afegeix la variable amb ordre, p. ex. `group = "edat_g"`. |
+| *`group` ha de ser el nom d'una columna de `data`* | Escriu el nom entre cometes i comprova que existeix amb `names(data)`. |
+| *... és text: les categories s'ordenen alfabèticament* | És un avís. Si l'ordre no és el bo, converteix la variable en factor amb `factor(x, levels = ...)`. |
+| *... ha de tenir com a mínim 2 categories* | La variable de `group` només té un valor. Revisa-la amb `table(data$edat_g)`. |
+| *Aquestes variables no són a `data`* | Algun nom de `vars` està mal escrit. Mira els noms correctes amb `names(data)`. |
+| *`plot` ha de ser "points" o "box", no ...* | A `plot` només pots posar `"points"` o `"box"`. |
+| *`p` ha de ser `TRUE` o `FALSE`* | Escriu `p = TRUE` o `p = FALSE`, sense cometes. Igual per a `combine`. |
+| Els gràfics surten aixafats al Word | Fes la figura més gran amb `fig.height` a la capçalera del bloc. |

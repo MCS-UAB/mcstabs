@@ -1,0 +1,343 @@
+---
+title: "Manual de tab_desc(): Taula 1 descriptiva"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Manual de tab_desc(): Taula 1 descriptiva}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE)
+library(mcstabs)
+```
+
+## Per a què serveix
+
+`tab_desc()` fa la **Taula 1** d'un estudi: descriu les variables de tota la
+mostra o separades per grups. Només descriu: **no fa proves estadístiques ni
+mostra p-valors**.
+
+## Dades dels exemples
+
+Tots els exemples fan servir la base de dades `lung`, que ve amb el paquet
+`survival` (s'instal·la amb R). Qualsevol persona la pot fer servir per
+provar el paquet:
+
+```{r}
+d <- survival::lung
+d$sex    <- factor(d$sex,    levels = 1:2, labels = c("Home", "Dona"))
+d$status <- factor(d$status, levels = 1:2, labels = c("Viu", "Mort"))
+```
+
+## Exemple ràpid
+
+```{r}
+tab_desc(
+  d,
+  vars  = c("age"     = "Edat (anys)",
+            "wt.loss" = "Pèrdua de pes (lliures)",
+            "ph.ecog" = "ECOG",
+            "status"  = "Estat final"),
+  group = "sex"
+)
+```
+
+## Com és la taula
+
+- Les variables surten **una a sota de l'altra, en l'ordre de `vars`**.
+- Cada variable té una fila amb el seu nom (en negreta) i, a sota, els
+  seus valors:
+    - numèriques: **n**, **Mitjana ± DE** (o **Mediana [Q1; Q3]**) i
+      **[Mín; Màx]**;
+    - categòriques: **n** i una fila per categoria amb **n (%)**.
+- Hi ha una columna **Global** (tota la mostra) i, si hi ha grups, una per
+  cada grup.
+- La taula no porta notes a sota.
+
+**N majúscula i n minúscula**
+
+| On surt | Què vol dir |
+|---------------------|-------------------------------------------------------------|
+| **N** a la capçalera, p. ex. *Home (N = 138)* | Nombre de persones de la columna (tota la mostra o el grup). |
+| **n** a cada variable | Nombre de persones que tenen aquella dada (sense comptar els mancants). |
+
+Si a una variable no li falta cap dada, la seva **n** és igual que la **N**
+de la columna. Per exemple, a la taula de dalt, *Edat* té n = 138 als homes,
+igual que la N, i *Pèrdua de pes* té n = `r sum(!is.na(d$wt.loss[d$sex == "Home"]))`, perquè a
+`r sum(is.na(d$wt.loss[d$sex == "Home"]))` homes els falta aquesta dada.
+
+## Com s'escriu
+
+```r
+tab_desc(data, vars = NULL, group = NULL, type = NULL, digits = 1,
+         language = NULL, theme = NULL)
+```
+
+L'únic argument obligatori és `data`. Tots els altres tenen un valor per
+defecte i només cal escriure'ls si el vols canviar.
+
+| Argument | Què fa | Per defecte |
+|----------------------|----------------------------------------------|------------------------------|
+| `data` | Les dades (un `data.frame`). | Obligatori |
+| `vars` | Les variables de la taula i el nom que es veu. | Totes les columnes menys `group` |
+| `group` | La variable que separa els grups. | Sense grups |
+| `type` | Canvia el tipus d'una variable. | La funció el tria sola |
+| `digits` | Nombre de decimals. | `1` |
+| `language` | Idioma de la taula. | `"ca"` |
+| `theme` | Estil visual de la taula. | `"mcs"` |
+
+A continuació s'explica cada argument.
+
+### `vars`: quines variables surten i amb quin nom
+
+- `vars = c("age", "sex")`: surten `age` i `sex`, amb aquest nom.
+- `vars = c("age" = "Edat (anys)")`: surt la columna `age`, però a la taula es
+  veu *Edat (anys)*.
+- Es poden barrejar: `c("age" = "Edat (anys)", "sex")`.
+- Si la columna ja té una etiqueta guardada (atribut `label`), es fa servir aquesta etiqueta.
+- **Si no poses `vars`**, surten **totes les columnes** de `data`, excepte la
+  que hagis posat a `group`. La funció no endevina quina és la variable de
+  grup: el grup sempre l'indiques tu amb `group`.
+
+### `group`: separar per grups
+
+- **Sense `group`**: no hi ha grups. La taula té una sola columna, *Global*,
+  amb tota la mostra.
+- **`group = "sex"`**: la taula té la columna *Global* i una columna per a
+  cada grup (*Home*, *Dona*).
+- Les persones que no tenen el grup informat (mancant) no entren a la taula,
+  i surt un avís que diu quantes són.
+
+**Ordre dels grups i de les categories**
+
+- Si la variable és un **factor**, surten en l'ordre dels seus nivells.
+- Si és **text**, surten en **ordre alfabètic**.
+- Si és un **número** (p. ex. 1 i 2), surten en ordre numèric i amb el número
+  com a nom.
+
+Per triar l'ordre i el nom, converteix-la abans en factor:
+
+```r
+d$sex <- factor(d$sex, levels = c(2, 1), labels = c("Dona", "Home"))
+```
+
+### `type`: com es resumeix cada variable
+
+La funció mira cada variable i tria sola el tipus. El tipus decideix què es
+mostra a sota del nom de la variable:
+
+| Tipus | Quan el tria la funció | Què es mostra |
+|-------------------------------|--------------------------------------|-------------------------------------|
+| `"continuous"` (contínua) | Numèrica amb més de 10 valors diferents | n, Mitjana ± DE, [Mín; Màx] |
+| `"discrete"` (discreta) | Numèrica amb 3 a 10 valors diferents | n, Mediana [Q1; Q3], [Mín; Màx] |
+| `"skewed"` (asimètrica) | **Mai**: només si tu ho demanes | n, Mediana [Q1; Q3], [Mín; Màx] |
+| `"categorical"` (categòrica) | Factor, text, lògica (TRUE/FALSE) o numèrica amb només 2 valors (p. ex. 0/1) | n, i n (%) de cada categoria |
+
+- La funció **no detecta mai sola** si una variable és asimètrica. Si una
+  variable contínua té valors extrems i vols la mediana en lloc de la
+  mitjana, marca-la tu com a `"skewed"`.
+- Una variable numèrica amb **només 2 valors** (per exemple 0 = No, 1 = Sí)
+  es tracta com a categòrica i es mostra amb n (%). Per veure-hi "No" i "Sí"
+  en lloc de 0 i 1, converteix-la en factor.
+
+Per canviar el tipus, posa el nom de la variable i el tipus que vols:
+
+```r
+type = c(meal.cal = "skewed", ph.ecog = "categorical")
+```
+
+### `digits`: decimals
+
+Nombre de decimals de mitjanes, DE, medianes, quartils, mínim, màxim i
+percentatges. Per defecte, 1. Per exemple, `digits = 2`.
+
+### Amplada de la taula
+
+Cada grup té una sola columna. La taula s'ajusta sola a l'amplada de la
+pàgina: els noms llargs ocupen dues línies i, si cal, la lletra es fa una
+mica més petita.
+
+### `language`: idioma
+
+`"ca"` (català), `"es"` (castellà) o `"en"` (anglès). Canvia els títols i
+noms de columna de la taula, no les etiquetes que posis tu a `vars`.
+
+Per no haver-ho d'escriure a cada taula, es pot fixar per a tota la sessió:
+
+```r
+set_mcs_language("es")   # a partir d'aquí, totes les taules en castellà
+```
+
+### `theme`: estil visual
+
+El tema `"mcs"` és l'estil del Servei: lletra Arial de 10 punts, capçalera
+blau fosc amb lletra blanca, noms de les variables en negreta i línies
+blaves. **Ara mateix és l'únic tema que hi ha**, i per això no cal tocar
+aquest argument. Per fer servir la lletra del vostre Word, vegeu *Fer servir un Word
+model (plantilla)*.
+
+## Valors que falten (mancants)
+
+- No hi ha cap fila de mancants. La **n** de cada variable diu quantes dades
+  hi ha.
+- Els percentatges es calculen sobre les persones que tenen la dada.
+
+## Fer servir la taula en un Rmd (Knit a Word)
+
+Dins d'un document R Markdown, escriu `tab_desc(...)` en un bloc de codi i la
+taula surt al document en fer **Knit**:
+
+````
+---
+title: "Informe"
+output: word_document
+---
+
+`r ''````{r, echo = FALSE}
+library(mcstabs)
+d <- survival::lung
+d$sex <- factor(d$sex, levels = 1:2, labels = c("Home", "Dona"))
+tab_desc(d, vars = c("age", "wt.loss", "ph.ecog"), group = "sex")
+```
+````
+
+La taula s'ajusta a l'amplada del text d'una pàgina vertical (A4 o Letter
+amb marges normals). Si el document té la pàgina **horitzontal** o uns
+marges diferents, escriu l'amplada del text (en polzades) al principi del
+document:
+
+```r
+options(mcstabs.page_width = 9.2)   # A4 horitzontal, marges 2.5 cm
+```
+
+## Guardar la taula en Word sense Rmd
+
+```r
+t1 <- tab_desc(d, vars = c("age", "sex"), group = "status")
+export_word(t1, "taula1.docx")
+```
+
+Si la taula cap en una pàgina vertical, es guarda així. Si no hi cap, la
+pàgina es posa en horitzontal. Per triar-ho tu: `landscape = TRUE`
+(horitzontal) o `landscape = FALSE` (vertical).
+
+Per guardar-la en **PDF**, igual però amb `export_pdf()`:
+
+```r
+export_pdf(t1, "taula1.pdf")
+```
+
+`export_pdf()` necessita el paquet `doconv` (instal·la'l un cop amb
+`install.packages("doconv")`) i tenir Microsoft Word o LibreOffice a
+l'ordinador.
+
+Per guardar **diverses taules i gràfics en un sol document**, posa'ls en una
+llista; surten l'un a sota de l'altre: `export_word(list(t1, g), "resultats.docx")`.
+
+## Fer servir un Word model (plantilla)
+
+Un **Word model** és un document Word amb la lletra, els marges, la
+capçalera i el peu de pàgina que voleu fer servir. Les taules s'hi adapten
+així:
+
+- Agafen la **lletra** del text normal del Word model (p. ex. Calibri).
+- La mida de la lletra de les taules continua sent de 10 punts, i la
+  capçalera continua sent blau fosc, si no dius el contrari.
+
+**Si fas Knit d'un Rmd** amb el Word model a `reference_docx`, no cal fer
+res més: les taules ja agafen la lletra del model.
+
+```
+---
+output:
+  word_document:
+    reference_docx: plantilla.docx
+---
+```
+
+**Si guardes amb `export_word()`**, indica el Word model al principi de
+l'script:
+
+```r
+set_mcs_template("plantilla.docx")
+t1 <- tab_desc(d, vars = c("age", "sex"), group = "status")
+export_word(t1, "taula1.docx")
+```
+
+El document es fa a partir del Word model: en manté els marges, la
+capçalera, el peu de pàgina i els estils, però no el text que hi hagi
+escrit.
+
+Opcions de `set_mcs_template()`:
+
+| Argument | Què fa | Per defecte |
+|----------------------|----------------------------------------------|------------------------------|
+| `file` | El Word model (`.docx` o `.dotx`). Amb `NULL`, les taules tornen a l'estil del paquet. | Obligatori |
+| `size` | Mida de la lletra de les taules, en punts. | `10` |
+| `color` | Color de la capçalera i les línies, p. ex. `"#7F1734"`. | Blau fosc |
+
+Per fer servir el Word model només en un document, sense
+`set_mcs_template()`: `export_word(t1, "taula1.docx", template = "plantilla.docx")`.
+
+## Més exemples
+
+### 1. Sense grups
+
+```{r}
+tab_desc(d, vars = c("age", "sex", "ph.ecog"))
+```
+
+### 2. Canviar el tipus d'una variable
+
+Les calories tenen valors molt alts en algunes persones (asimètrica), i ECOG
+són codis de 0 a 3 que volem veure com a categories:
+
+```{r}
+tab_desc(
+  d,
+  vars  = c("meal.cal" = "Calories per àpat", "ph.ecog" = "ECOG"),
+  group = "sex",
+  type  = c(meal.cal = "skewed", ph.ecog = "categorical")
+)
+```
+
+### 3. Dos decimals i en anglès
+
+```{r}
+tab_desc(
+  d,
+  vars     = c("age" = "Age (years)", "wt.loss" = "Weight loss (lb)"),
+  group    = "sex",
+  digits   = 2,
+  language = "en"
+)
+```
+
+### 4. Molts grups
+
+Amb 5 grups d'edat hi ha una columna per grup i la taula s'ajusta a la
+pàgina:
+
+```{r}
+d$edat_g <- cut(d$age, c(0, 50, 57, 64, 71, Inf), right = FALSE,
+                labels = c("<50", "50-56", "57-63", "64-70", "71+"))
+tab_desc(
+  d,
+  vars  = c("ph.ecog" = "ECOG", "wt.loss" = "Pèrdua de pes (lliures)",
+            "status" = "Estat final"),
+  group = "edat_g"
+)
+```
+
+## Errors habituals
+
+| Missatge | Què has de fer |
+|------------------------------------|----------------------------------------------------|
+| *... té valors infinits (`Inf` o `-Inf`)* | Alguna variable té un valor infinit, normalment per una divisió per zero. Troba'l amb `summary(data)` i converteix-lo en `NA`: `data$x[is.infinite(data$x)] <- NA` (canvia `x` pel nom de la variable). |
+| *Aquestes variables no són a `data`* | Algun nom de `vars` està mal escrit. Mira els noms correctes amb `names(data)`. |
+| *`group` ha de ser el nom d'una columna de `data`* | Escriu el nom del grup entre cometes, p. ex. `group = "sex"`, i comprova que existeix amb `names(data)`. |
+| *La variable de grup no pot ser també a `vars`* | Treu la variable de grup de `vars`. |
+| *No trobo el Word model ...* | La ruta del Word model no és correcta. Si el fitxer és a la mateixa carpeta que el Rmd o el projecte, escriu només el nom, p. ex. `"plantilla.docx"`. |
+| *Tipus no vàlid* | A `type` només pots posar `"continuous"`, `"discrete"`, `"skewed"` o `"categorical"`. |
+| *... no és numèrica i no es pot resumir com a contínua o discreta* | Aquesta variable és de text: no pot tenir mitjana ni mediana. Treu-la de `type` perquè surti com a categòrica. |

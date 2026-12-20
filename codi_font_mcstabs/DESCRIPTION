@@ -1,0 +1,34 @@
+Package: mcstabs
+Title: Taules i Gràfics Estadístics amb Estil MCS
+Version: 0.0.0.9000
+Authors@R: 
+    person("Alba", email = "1665388@uab.cat", role = c("aut", "cre"))
+Description: Taules descriptives, comparatives i de correlació, i gràfics,
+    amb un estil visual comú i exportables a Word i PDF. Dona format amb
+    'flextable' i exporta amb 'officer'.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Language: ca
+Roxygen: list(markdown = TRUE)
+Depends: 
+    R (>= 4.1)
+Imports: 
+    cli,
+    flextable,
+    ggplot2,
+    grid,
+    htmltools,
+    nlme,
+    officer,
+    rlang,
+    xml2
+Suggests: 
+    doconv,
+    knitr,
+    MASS,
+    rmarkdown,
+    survival,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+VignetteBuilder: knitr
+Config/roxygen2/version: 8.1.2

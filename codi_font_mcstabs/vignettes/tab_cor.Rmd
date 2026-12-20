@@ -1,0 +1,329 @@
+---
+title: "Manual de tab_cor(): taula de correlacions"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Manual de tab_cor(): taula de correlacions}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE)
+library(mcstabs)
+```
+
+## Per a què serveix
+
+`tab_cor()` fa una **taula de correlacions**. Una correlació mesura si dues
+variables **numèriques** es mouen juntes, persona per persona. Per exemple:
+els pacients més grans mengen menys calories?
+
+El resultat principal és la **r**, que va de **-1 a 1**:
+
+| r | Què vol dir |
+|--------------------------|----------------------------------------------|
+| a prop de 0 | No hi ha relació. |
+| positiva (p. ex. 0.45) | Quan una puja, l'altra també puja. |
+| negativa (p. ex. -0.30) | Quan una puja, l'altra baixa. |
+| a prop d'1 o de -1 | La relació és molt forta. |
+
+Com a guia: per sota de 0.30 (sense mirar el signe) la relació és feble, de
+0.30 a 0.50 moderada i per sobre de 0.50 forta.
+
+**Diferència amb la taula de tendència (`tab_trend()`).** Aquella compara
+una variable entre **categories ordenades** (<60, 60-69, 70+). La taula de
+correlacions fa servir les dues variables **tal com són**, sense agrupar-les,
+i pot posar moltes variables alhora.
+
+## Dades dels exemples
+
+Tots els exemples fan servir la base de dades `lung`, que ve amb el paquet
+`survival` (s'instal·la amb R):
+
+```{r}
+d <- survival::lung
+d$sex <- factor(d$sex, levels = 1:2, labels = c("Home", "Dona"))
+v <- c("age"       = "Edat (anys)",
+       "ph.karno"  = "Karnofsky (metge)",
+       "pat.karno" = "Karnofsky (pacient)",
+       "meal.cal"  = "Calories per àpat",
+       "wt.loss"   = "Pèrdua de pes (lliures)")
+```
+
+## Exemple ràpid
+
+```{r}
+tab_cor(d, vars = v)
+```
+
+Com es llegeix:
+
+- Cada casella creua la variable de la **fila** amb la de la **columna**
+  del mateix número. A dalt hi ha la **r** i, a sota, el **p-valor** entre
+  parèntesis.
+- **Fila 4, columna 1** (Calories i Edat): r = -0.21 i p = 0.005. Els
+  pacients més grans mengen una mica menys: la relació existeix, però és
+  feble.
+- **Fila 3, columna 2** (Karnofsky del pacient i del metge): r = 0.49 i
+  p < 0.001. Relació moderada: quan el metge puntua alt, el pacient també.
+- **Fila 3, columna 1** (Karnofsky del pacient i Edat): p = 0.124. No hi ha
+  relació.
+
+## Com és la taula
+
+Hi ha dues formes.
+
+### Forma 1: matriu (per defecte)
+
+- **Totes les variables contra totes.**
+- Les variables surten **numerades** a les files (`1. Edat`, `2. Karnofsky`...)
+  i les columnes porten **el mateix número**. Així la taula cap en una pàgina
+  vertical encara que les etiquetes siguin llargues.
+- Només s'omple la **meitat de sota**: la de dalt repetiria el mateix. La
+  diagonal (una variable amb ella mateixa) surt amb **—**. L'última variable
+  no té columna, perquè quedaria buida.
+- La columna **n** diu quantes dades té cada variable.
+
+### Forma 2: llista contra una variable (`with`)
+
+Si poses `with = "age"`, surt una fila per a cada variable, correlacionada
+amb l'edat. Les columnes són:
+
+- **n**: persones que tenen les dues dades.
+- **r**: la correlació.
+- **IC 95%**: interval de confiança del 95% de la r. Si no inclou el 0, la
+  correlació és significativa. Només surt amb Pearson; amb Spearman surt
+  **-**, perquè R no el calcula.
+- **p**: el p-valor.
+
+### Amb grups (`group`)
+
+Les correlacions es calculen **dins de cada grup**:
+
+- A la **llista**, surt un bloc de columnes (n, r, IC 95%, p) per a cada
+  grup, amb la seva **N** a la capçalera.
+- A la **matriu**, surt una matriu per a cada grup, l'una sota l'altra, amb
+  el nom del grup i la seva **N** a sobre.
+
+### N i n
+
+- **N** (a la capçalera dels grups): persones de cada grup.
+- **n**: persones que tenen la dada. A la matriu és la n de cada variable; a
+  la llista, la de cada parella.
+
+### Colors i llegenda
+
+El p-valor té els mateixos colors que a la Taula 2: blanc si p ≥ 0.05, i cada
+vegada més vermell com més petit és. La r porta una **lletra petita** que diu
+la prova, i a sota de la taula hi ha **una sola línia** amb la llegenda.
+
+## Quina prova es fa
+
+La funció tria sola per a **cada parella** de variables:
+
+| Les dues variables... | Prova |
+|----------------------------------------------|------------------------------|
+| són contínues i **normals** | Correlació de **Pearson** |
+| alguna no és normal, o és discreta, asimètrica o un factor ordenat | Correlació de **Spearman** |
+
+Com funciona cada pas:
+
+1. **És normal?** Prova de **Shapiro-Wilk** a cada variable per separat
+   (dins de cada grup, si n'hi ha). Si p ≥ 0.05, és normal.
+2. **Pearson.** Mira si les dues variables segueixen una línia recta. Es fa
+   servir quan les dues són normals.
+3. **Spearman.** Fa el mateix amb l'ordre dels valors (rangs) en lloc dels
+   valors. No necessita normalitat i els valors extrems hi afecten menys. Es
+   fa sempre amb les variables **discretes** (de 3 a 10 valors diferents),
+   **asimètriques** (`type = c(x = "skewed")`) i els **factors ordenats**.
+   La funció mai decideix sola que una variable és asimètrica: ho has de dir
+   tu amb `type`.
+
+### Quines variables hi poden entrar
+
+- **Sí**: variables numèriques i factors ordenats
+  (`factor(..., ordered = TRUE)`). Els factors ordenats es converteixen en 1,
+  2, 3... i van sempre amb Spearman.
+- Les variables numèriques 0/1 també hi entren, amb Spearman. Tu decideixes
+  si té sentit posar-les.
+- **No**: variables de text (per exemple "Sí"/"No") i factors sense ordre. Si n'hi poses, s'exclouen i surt un
+  avís. Per a aquestes variables fes servir `tab_indep()` o `tab_trend()`.
+
+## Com s'escriu
+
+```r
+tab_cor(data, vars = NULL, with = NULL, group = NULL, type = NULL,
+        test = NULL, digits = 2, p_digits = 3, language = NULL,
+        theme = NULL)
+```
+
+L'únic argument obligatori és `data`. Tots els altres tenen un valor per
+defecte i només cal escriure'ls si el vols canviar.
+
+| Argument | Què fa | Per defecte |
+|----------------------|----------------------------------------------|------------------------------|
+| `data` | Les dades (un `data.frame`). | Obligatori |
+| `vars` | Les variables de la taula, en aquest ordre, i el nom que es veu. | Totes les columnes que hi poden entrar, menys `with` i `group` |
+| `with` | Si l'indiques, la taula és una **llista**: cada variable amb aquesta. | `NULL`: matriu |
+| `group` | Calcula les correlacions dins de cada grup. | `NULL`: sense grups |
+| `type` | Canvia el tipus d'una variable numèrica. | La funció el tria sola |
+| `test` | Força la prova. | La funció la tria sola |
+| `digits` | Decimals de la r i de l'IC 95%. | `2` |
+| `p_digits` | Decimals dels p-valors. | `3` |
+| `language` | Idioma de la taula i dels noms de les proves: `"ca"`, `"es"` o `"en"`. | `"ca"` |
+| `theme` | Estil visual de la taula. | `"mcs"` |
+
+### `vars`: variables i etiquetes
+
+Escriu els noms de les columnes. Si vols un nom més clar a la taula, posa'l
+davant: `vars = c("age" = "Edat (anys)", "wt.loss")`. Si no poses `vars`,
+surten totes les columnes que hi poden entrar, menys les de `with` i
+`group`; les altres s'exclouen amb un avís.
+
+### `with`: la variable de referència
+
+- `with = "age"`: totes les variables de `vars` contra l'edat.
+- L'etiqueta es pren de `vars` si hi és. També la pots posar directament:
+  `with = c("age" = "Edat (anys)")`.
+
+### `group`: grups
+
+- `group = NULL` (per defecte): una sola taula amb totes les persones.
+- `group = "sex"`: una taula (o un bloc de columnes) per a cada sexe.
+- L'ordre dels grups és el dels nivells si és un **factor**, de menor a
+  major si és un **número**, i alfabètic si és **text**. Per canviar-lo:
+  `d$sex <- factor(d$sex, levels = c("Dona", "Home"))`.
+- La funció mai endevina quina és la variable de grup: si no poses `group`,
+  no n'hi ha.
+
+### `type`: canviar el tipus
+
+| Opció | Què vol dir | Prova |
+|----------------------|----------------------------------------------|------------------------------|
+| `"continuous"` | Numèrica normal o no (la funció ho mira). | Pearson o Spearman |
+| `"discrete"` | Pocs valors diferents (3 a 10). | Sempre Spearman |
+| `"skewed"` | Asimètrica (valors molt extrems). | Sempre Spearman |
+
+```r
+type = c(meal.cal = "skewed")
+```
+
+### `test`: forçar la prova
+
+| Opció | Què fa |
+|----------------------|----------------------------------------------|
+| `"auto"` (per defecte) | La funció tria sola, com s'explica a dalt. |
+| `"pearson"` | Pearson, encara que no siguin normals. |
+| `"spearman"` | Spearman, encara que siguin normals. |
+
+- **Per a tota la taula**, un sol valor: `test = "pearson"`.
+- **Per a algunes variables**, amb nom: `test = c(wt.loss = "spearman")`. Una
+  parella va amb Pearson només si **les dues** variables hi van.
+
+### `theme`
+
+`"mcs"` és l'únic tema: lletra Arial 10 i capçalera blau fosc. No cal
+escriure'l.
+
+## Valors que falten (mancants)
+
+- Cada parella fa servir **totes les persones que tenen les dues dades**. No
+  s'exclou una persona sencera perquè li falti una altra variable.
+- Per això, a la matriu, una casella pot tenir menys persones que la **n**
+  de la fila. Per exemple, la pèrdua de pes té n = 214, però amb les
+  calories només hi ha 171 persones que tenen les dues dades. La n exacta de
+  cada parella surt a la forma llista i a `attr(t5, "tests")`.
+- Amb `group`, les persones sense grup no entren a la taula, i surt un avís
+  que diu quantes són.
+
+## Veure la r, l'IC i el p-valor exactes
+
+```r
+t5 <- tab_cor(d, vars = v)
+attr(t5, "tests")
+```
+
+## Fer servir la taula en un Rmd (Knit a Word)
+
+Escriu `tab_cor(...)` en un bloc de codi i la taula surt al document en fer
+**Knit**, ajustada a l'amplada del text. Si el document té la pàgina
+horitzontal o uns marges diferents, escriu al principi:
+
+```r
+options(mcstabs.page_width = 9.2)   # A4 horitzontal, marges 2.5 cm
+```
+
+Si la matriu té moltes variables (més de 8 o 9), les columnes es fan
+estretes: millor fer-ne dues taules o fer servir la forma de llista.
+
+## Guardar la taula en Word sense Rmd
+
+```r
+t5 <- tab_cor(d, vars = v, with = "age")
+export_word(t5, "correlacions.docx")
+```
+
+Si la taula cap en una pàgina vertical, es guarda així; si no, en
+horitzontal. Per triar-ho tu: `landscape = TRUE` o `landscape = FALSE`.
+
+Per guardar-la en **PDF**, igual però amb `export_pdf()`:
+
+```r
+export_pdf(t5, "correlacions.pdf")
+```
+
+`export_pdf()` necessita el paquet `doconv` (instal·la'l un cop amb
+`install.packages("doconv")`) i tenir Microsoft Word o LibreOffice a
+l'ordinador.
+
+Per guardar **diverses taules i gràfics en un sol document**, posa'ls en una
+llista; surten l'un a sota de l'altre: `export_word(list(t5, g), "resultats.docx")`.
+
+## Més exemples
+
+### 1. Llista: totes contra l'edat
+
+```{r}
+tab_cor(d, vars = v, with = "age")
+```
+
+### 2. Llista per sexe
+
+```{r}
+tab_cor(d, vars = v, with = "age", group = "sex")
+```
+
+### 3. Matriu per sexe
+
+```{r}
+tab_cor(d, vars = v[c("age", "meal.cal", "wt.loss")], group = "sex")
+```
+
+### 4. Forçar Pearson
+
+```{r}
+tab_cor(d, vars = v[c("age", "meal.cal", "wt.loss")], test = "pearson")
+```
+
+### 5. En castellà
+
+```{r}
+v_es <- c("age"      = "Edad (años)",
+          "meal.cal" = "Calorías por comida",
+          "wt.loss"  = "Pérdida de peso (libras)")
+tab_cor(d, vars = v_es, language = "es")
+```
+
+## Errors habituals
+
+| Missatge | Què has de fer |
+|------------------------------------|----------------------------------------------------|
+| *... té valors infinits (`Inf` o `-Inf`)* | Alguna variable té un valor infinit, normalment per una divisió per zero. Troba'l amb `summary(data)` i converteix-lo en `NA`: `data$x[is.infinite(data$x)] <- NA` (canvia `x` pel nom de la variable). |
+| *S'exclou ...: només hi entren variables numèriques o factors ordenats* | Treu la variable de `vars`, o fes servir `tab_indep()` o `tab_trend()`. Si té 3 respostes o més amb ordre, converteix-la en factor ordenat: `factor(x, ordered = TRUE)`. |
+| *Calen com a mínim 2 variables numèriques a `vars`* | Afegeix variables a `vars`: la matriu en necessita 2 com a mínim. |
+| *`with` ... ha de ser numèrica o un factor ordenat* | Tria per a `with` una variable numèrica, com l'edat. |
+| *`with` i `group` no poden ser la mateixa variable* | Canvia una de les dues. |
+| *La variable ... no pot ser també a `vars`* | Treu la variable de grup de `vars`. |
+| *Prova no vàlida* | A `test`, escriu `"pearson"`, `"spearman"` o `"auto"`. |
+| *Aquestes variables no són a `data`* | Algun nom està mal escrit. Mira els noms amb `names(d)`. |
+| Surt **-** en lloc d'una r | La parella té menys de 3 persones amb les dues dades, o una variable té sempre el mateix valor. Revisa aquesta parella amb `table(is.na(d$x), is.na(d$y))`. |
