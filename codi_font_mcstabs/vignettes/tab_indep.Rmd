@@ -1,0 +1,348 @@
+---
+title: "Manual de tab_indep(): Taula 2 de grups independents"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Manual de tab_indep(): Taula 2 de grups independents}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE)
+library(mcstabs)
+```
+
+## Per a què serveix
+
+`tab_indep()` fa la **Taula 2** d'un estudi: **compara les variables entre
+grups independents**, és a dir, quan cada persona és només en un grup (per
+exemple homes i dones, o els braços d'un assaig). Per a cada variable fa la
+prova estadística adequada i en mostra el **p-valor**.
+
+És la mateixa taula que `tab_desc()` (mateix estil i mateixes files), amb
+una columna més al final: **p**.
+
+## Dades dels exemples
+
+Tots els exemples fan servir la base de dades `lung`, que ve amb el paquet
+`survival` (s'instal·la amb R):
+
+```{r}
+d <- survival::lung
+d$sex    <- factor(d$sex,    levels = 1:2, labels = c("Home", "Dona"))
+d$status <- factor(d$status, levels = 1:2, labels = c("Viu", "Mort"))
+# ECOG en 3 grups, per als exemples amb 3 grups
+d$ecog_g <- factor(ifelse(d$ph.ecog >= 2, "2-3", d$ph.ecog),
+                   levels = c("0", "1", "2-3"))
+```
+
+## Exemple ràpid
+
+```{r}
+tab_indep(
+  d,
+  vars  = c("age"      = "Edat (anys)",
+            "wt.loss"  = "Pèrdua de pes (lliures)",
+            "ph.karno" = "Karnofsky (metge)",
+            "status"   = "Estat final"),
+  group = "sex"
+)
+```
+
+## Com és la taula
+
+- Les variables surten **una a sota de l'altra, en l'ordre de `vars`**, amb
+  els seus valors a sota, igual que a la Taula 1.
+- Hi ha **una columna per a cada grup**, amb la seva **N** a la capçalera.
+  Per defecte **no** hi ha columna *Global*; si la vols, posa
+  `global = TRUE`.
+- La **n** de cada variable és el nombre de persones que tenen aquella dada
+  (com a la Taula 1).
+- L'última columna és el **p-valor** de cada variable, a la fila del seu
+  nom:
+    - surt amb **3 decimals**, i com a **<0.001** si és més petit;
+    - si p < 0.05, la casella té el **fons vermell**, més intens com més
+      petit és el p-valor;
+    - porta una **lletra petita** (ᵃ, ᵇ, ...) que diu quina prova s'ha fet.
+- A sota de la taula hi ha **una sola línia** que diu quina prova és cada
+  lletra. No hi ha cap altra nota.
+- Si no es pot fer cap prova (per exemple, tothom té el mateix valor), el
+  p-valor surt com a **-**.
+- Amb **3 grups o més**, si alguna variable té p < 0.05, a sota surt una
+  **segona taula** amb les comparacions per parelles (post-hoc). Vegeu
+  l'apartat *Post-hoc*.
+
+## Quina prova es fa
+
+La funció tria la prova sola, segons el tipus de variable i el nombre de
+grups:
+
+| Variable | 2 grups | 3 grups o més |
+|----------------------------------------------|----------------------|----------------------|
+| Contínua, normal | t de Welch | ANOVA de Welch |
+| Contínua no normal | U de Mann-Whitney | Kruskal-Wallis |
+| Discreta o asimètrica (sempre) | U de Mann-Whitney | Kruskal-Wallis |
+| Categòrica, es compleix la regla de Cochran | khi quadrat | khi quadrat |
+| Categòrica, no es compleix la regla de Cochran | exacta de Fisher | exacta de Fisher |
+
+Com decideix cada pas:
+
+1. **És normal?** Es fa la prova de **Shapiro-Wilk** a **cada grup**. La
+   variable és normal si a **tots** els grups p ≥ 0.05. Un grup amb menys de
+   3 dades es considera no normal, i un amb més de 5000, normal.
+2. **t i ANOVA de Welch.** Quan la variable és normal, es fa sempre la
+   versió de Welch, com fa R per defecte. Serveix tant si la dispersió dels
+   grups és igual com si no.
+3. **Categòriques: regla de Cochran.** Es calcula quantes persones
+   s'esperarien a cada casella si no hi hagués diferències. Si **cap**
+   casella espera menys d'1 persona i **com a molt un 20%** n'esperen menys
+   de 5, es fa la khi quadrat, com la fa R (a les taules 2 × 2 porta la correcció
+   de Yates). Si no, la **prova
+   exacta de Fisher**. En taules molt grans, on el càlcul exacte de Fisher
+   no és possible, el p-valor es calcula per simulació (*exacta de Fisher,
+   simulació de Monte Carlo*), sempre amb el mateix resultat.
+
+## Post-hoc: quins grups són diferents
+
+Amb 3 grups o més, un p < 0.05 vol dir que **algun** grup és diferent, però
+no diu quin. Per saber-ho, es comparen els grups **de dos en dos**.
+
+- Es fa **sol**, només per a les variables amb p < 0.05 i només si hi ha 3
+  grups o més. Si cap variable és significativa, o si només hi ha 2 grups,
+  no surt.
+- Surt en una **segona taula**, a sota de la principal: una fila per a cada
+  variable significativa i una columna per a cada parella de grups (per
+  exemple *0 vs 1*).
+- Cada casella té el **p-valor de la parella**, ja corregit per haver fet
+  moltes comparacions, amb el mateix color vermell i la lletra de la prova.
+- La prova depèn de la que s'ha fet a la taula principal:
+
+| Prova de la taula principal | Post-hoc |
+|----------------------------------------|------------------------------------------------------|
+| ANOVA de Welch | Games-Howell |
+| Kruskal-Wallis | Dunn, amb correcció de Holm |
+| Khi quadrat o Fisher | Khi quadrat o Fisher per parelles, amb correcció de Holm |
+
+Games-Howell ja porta la correcció per a moltes comparacions.
+
+Si no vols la taula de post-hoc, posa `posthoc = FALSE`.
+
+## Com s'escriu
+
+```r
+tab_indep(data, vars = NULL, group, type = NULL, test = NULL,
+          global = FALSE, posthoc = TRUE, digits = 1, p_digits = 3,
+          language = NULL, theme = NULL)
+```
+
+Els arguments obligatoris són `data` i `group`. Tots els altres tenen un
+valor per defecte i només cal escriure'ls si el vols canviar.
+
+| Argument | Què fa | Per defecte |
+|----------------------|----------------------------------------------|------------------------------|
+| `data` | Les dades (un `data.frame`). | Obligatori |
+| `group` | La variable que separa els grups (2 o més). | Obligatori |
+| `vars` | Les variables de la taula i el nom que es veu. | Totes les columnes menys `group` |
+| `type` | Canvia el tipus d'una variable. | La funció el tria sola |
+| `test` | Força la prova paramètrica o no paramètrica. | La funció la tria sola |
+| `global` | Afegeix la columna *Global*. | `FALSE` (no surt) |
+| `posthoc` | Taula de comparacions per parelles. | `TRUE` (surt si cal) |
+| `digits` | Decimals dels estadístics. | `1` |
+| `p_digits` | Decimals dels p-valors. | `3` |
+| `language` | Idioma de la taula i dels noms de les proves. | `"ca"` |
+| `theme` | Estil visual de la taula. | `"mcs"` |
+
+`vars`, `type`, `digits`, `language` i `theme` funcionen
+exactament igual que a `tab_desc()` (vegeu el seu manual). Aquí s'expliquen
+els arguments nous.
+
+### `group`: els grups que es comparen
+
+- És obligatori i ha de tenir **2 grups o més**.
+- Els grups surten en l'ordre dels nivells si és un **factor**, en ordre
+  **alfabètic** si és **text**, i en ordre numèric si és un **número**. Per
+  triar l'ordre, converteix-la en factor:
+  `factor(d$sex, levels = c(2, 1), labels = c("Dona", "Home"))`.
+- Les persones que no tenen el grup informat no entren a la taula, i surt un
+  avís que diu quantes són.
+
+### `type`: el tipus decideix la prova
+
+El tipus de cada variable es tria igual que a `tab_desc()`, i també decideix
+la prova:
+
+- **Contínua**: prova paramètrica o no paramètrica segons la normalitat.
+- **Discreta** (3 a 10 valors) i **asimètrica** (només si tu ho demanes):
+  sempre no paramètrica.
+- **Categòrica** (factor, text, TRUE/FALSE o numèrica amb només 2 valors,
+  com 0/1): khi quadrat o Fisher.
+
+### `test`: forçar la prova
+
+Només per a variables numèriques. Posa el nom de la variable i què vols:
+
+| Opció | Què fa |
+|----------------------|-------------------------------------------------------------|
+| `"auto"` (per defecte) | La funció tria sola, com s'explica a dalt. |
+| `"parametric"` | t de Welch (2 grups) o ANOVA de Welch (3 o més), encara que la variable no sigui normal o sigui discreta. |
+| `"nonparametric"` | U de Mann-Whitney (2 grups) o Kruskal-Wallis (3 o més), encara que la variable sigui normal. |
+
+```r
+test = c(age = "parametric", wt.loss = "nonparametric")
+```
+
+A les categòriques no es pot forçar: sempre es tria entre khi quadrat i
+Fisher amb la regla de Cochran.
+
+### `global`: columna de tota la mostra
+
+- `FALSE` (per defecte): només surten les columnes dels grups.
+- `TRUE`: abans dels grups surt la columna *Global*, amb tota la mostra.
+
+### `posthoc`: comparacions per parelles
+
+- `TRUE` (per defecte): amb 3 grups o més, surt la taula de post-hoc de les
+  variables amb p < 0.05.
+- `FALSE`: no surt mai.
+
+### `p_digits`: decimals del p-valor
+
+Per defecte, 3: els p-valors surten com 0.032 o <0.001. Amb `p_digits = 4`,
+surten com 0.0321 o <0.0001.
+
+## Valors que falten (mancants)
+
+- No hi ha cap fila de mancants. La **n** de cada variable diu quantes dades
+  hi ha a cada grup.
+- Cada prova es fa amb les persones que tenen la dada d'aquella variable.
+
+## Veure la prova i el p-valor exacte
+
+La taula guarda la prova feta i el p-valor sense arrodonir de cada variable,
+i també els de cada parella del post-hoc:
+
+```r
+t2 <- tab_indep(d, vars = c("age", "wt.loss", "status"),
+                group = "ecog_g")
+attr(t2, "tests")                      # taula principal
+attr(attr(t2, "posthoc"), "tests")     # post-hoc
+```
+
+## Fer servir la taula en un Rmd (Knit a Word)
+
+Com amb `tab_desc()`: escriu `tab_indep(...)` en un bloc de codi i la taula
+surt al document en fer **Knit**, ajustada a l'amplada del text.
+
+````
+---
+title: "Informe"
+output: word_document
+---
+
+`r ''````{r, echo = FALSE}
+library(mcstabs)
+d <- survival::lung
+d$sex <- factor(d$sex, levels = 1:2, labels = c("Home", "Dona"))
+tab_indep(d, vars = c("age", "wt.loss", "ph.ecog"), group = "sex")
+```
+````
+
+Si el document té la pàgina horitzontal o uns marges diferents, escriu
+l'amplada del text (en polzades) al principi del document:
+
+```r
+options(mcstabs.page_width = 9.2)   # A4 horitzontal, marges 2.5 cm
+```
+
+## Guardar la taula en Word sense Rmd
+
+```r
+t2 <- tab_indep(d, vars = c("age", "wt.loss", "status"), group = "sex")
+export_word(t2, "taula2.docx")
+```
+
+Si la taula cap en una pàgina vertical, es guarda així. Si no hi cap, la
+pàgina es posa en horitzontal. Per triar-ho tu: `landscape = TRUE` o
+`landscape = FALSE`. Si hi ha taula de post-hoc, es guarda a sota de la principal.
+
+Per guardar-la en **PDF**, igual però amb `export_pdf()`:
+
+```r
+export_pdf(t2, "taula2.pdf")
+```
+
+`export_pdf()` necessita el paquet `doconv` (instal·la'l un cop amb
+`install.packages("doconv")`) i tenir Microsoft Word o LibreOffice a
+l'ordinador.
+
+Per guardar **diverses taules i gràfics en un sol document**, posa'ls en una
+llista; surten l'un a sota de l'altre: `export_word(list(t2, g), "resultats.docx")`.
+
+## Més exemples
+
+### 1. Tres grups, amb post-hoc
+
+Edat, pèrdua de pes, calories i estat final són diferents entre els grups
+d'ECOG (p < 0.05), i per això surt la taula de post-hoc amb aquestes 4
+variables. Sexe no és significatiu i no hi surt.
+
+```{r}
+tab_indep(
+  d,
+  vars  = c("age"      = "Edat (anys)",
+            "wt.loss"  = "Pèrdua de pes (lliures)",
+            "meal.cal" = "Calories per àpat",
+            "status"   = "Estat final",
+            "sex"      = "Sexe"),
+  group = "ecog_g",
+  type  = c(meal.cal = "skewed")
+)
+```
+
+### 2. Amb la columna Global
+
+```{r}
+tab_indep(d, vars = c("age" = "Edat (anys)", "status" = "Estat final"),
+          group = "sex", global = TRUE)
+```
+
+### 3. Categòrica amb pocs casos: prova exacta de Fisher
+
+ECOG com a categòrica té una categoria (3) amb només 1 persona, i per això
+no es compleix la regla de Cochran:
+
+```{r}
+tab_indep(d, vars = c("ph.ecog" = "ECOG"), group = "sex",
+          type = c(ph.ecog = "categorical"))
+```
+
+### 4. Forçar una prova
+
+L'edat la volem comparar amb una prova paramètrica (t), encara que no sigui
+normal:
+
+```{r}
+tab_indep(d, vars = c("age" = "Edat (anys)", "wt.loss" = "Pèrdua de pes"),
+          group = "sex", test = c(age = "parametric"))
+```
+
+### 5. En anglès i amb 4 decimals al p-valor
+
+```{r}
+tab_indep(d, vars = c("age" = "Age (years)", "status" = "Status"),
+          group = "sex", p_digits = 4, language = "en")
+```
+
+## Errors habituals
+
+| Missatge | Què has de fer |
+|------------------------------------|----------------------------------------------------|
+| *... té valors infinits (`Inf` o `-Inf`)* | Alguna variable té un valor infinit, normalment per una divisió per zero. Troba'l amb `summary(data)` i converteix-lo en `NA`: `data$x[is.infinite(data$x)] <- NA` (canvia `x` pel nom de la variable). |
+| *Cal indicar `group`* | Afegeix la variable que separa els grups, p. ex. `group = "sex"`. |
+| *`group` ha de ser el nom d'una columna de `data`* | Escriu el nom entre cometes, p. ex. `group = "sex"`, i comprova que existeix amb `names(data)`. |
+| *... ha de tenir com a mínim 2 grups* | La variable de grup només té un valor (potser per un filtre). Revisa-la amb `table(data$sex)`. |
+| *La variable de grup no pot ser també a `vars`* | Treu la variable de grup de `vars`. |
+| *Aquestes variables no són a `data`* | Algun nom de `vars` està mal escrit. Mira els noms correctes amb `names(data)`. |
+| *`test` només serveix per a variables numèriques* | Treu la variable categòrica de `test`: la seva prova es tria sola. |
+| *`posthoc` ha de ser `TRUE` o `FALSE`* | Escriu `posthoc = TRUE` o `posthoc = FALSE`, sense cometes. |
+| *Prova no vàlida a `test`* | A `test` només pots posar `"auto"`, `"parametric"` o `"nonparametric"`. |

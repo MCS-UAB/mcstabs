@@ -1,0 +1,288 @@
+---
+title: "Manual de plot_paired(): gràfics de l'evolució entre visites"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Manual de plot_paired(): gràfics de l'evolució entre visites}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE,
+                      fig.width = 6.3, fig.height = 4.2, dpi = 150)
+library(mcstabs)
+```
+
+## Per a què serveix
+
+`plot_paired()` fa **un gràfic per a cada variable** amb les **visites a
+l'eix horitzontal**. Serveix per veure com **canvien les mateixes persones**
+d'una visita a l'altra, per exemple el pes abans i després d'un tractament.
+
+És la parella gràfica de `tab_paired()`: les dades s'escriuen igual, entren
+les mateixes persones i el **p-valor és el mateix** que hi ha a la taula.
+
+## Dades dels exemples
+
+Les mateixes que al manual de `tab_paired()`:
+
+- `anorexia` (paquet `MASS`): 72 noies amb anorèxia, amb el pes (en
+  lliures) **abans i després** de 3 tractaments. Té **una fila per noia**.
+- `ChickWeight`: pes de 50 pollets amb 4 dietes, mesurat diversos dies. Té
+  **una fila per pollet i dia**. Fem servir els dies 0, 10 i 21.
+
+```{r}
+an <- MASS::anorexia
+an$Tractament <- factor(an$Treat, levels = c("Cont", "CBT", "FT"),
+                        labels = c("Control", "Cognitiu-conductual",
+                                   "Familiar"))
+an$Baix_abans   <- ifelse(an$Prewt  < 85, "Sí", "No")   # pes baix
+an$Baix_despres <- ifelse(an$Postwt < 85, "Sí", "No")
+
+cw <- as.data.frame(ChickWeight)
+cw <- cw[cw$Time %in% c(0, 10, 21), ]
+cw$Dia    <- factor(paste("Dia", cw$Time),
+                    levels = c("Dia 0", "Dia 10", "Dia 21"))
+cw$Dieta  <- factor(paste("Dieta", cw$Diet))
+cw$Pollet <- as.character(cw$Chick)
+```
+
+## Com s'han de posar les dades
+
+Exactament igual que a `tab_paired()` (el seu manual ho explica amb
+detall):
+
+- **Una fila per persona** (cada visita és una columna): a `vars` posa una
+  **llista** amb el nom que vols veure i les columnes en l'ordre de les
+  visites, i a `time` el nom de cada visita:
+  `vars = list("Pes (kg)" = c("Pes_ingres", "Pes_alta")), time = c("Ingrés", "Alta")`.
+- **Una fila per persona i visita** (una columna diu la visita): a `vars`
+  posa les variables com a `tab_desc()`, i digues quina columna és la
+  persona (`id`) i quina la visita (`time`):
+  `vars = c("pes" = "Pes (kg)"), id = "pacient", time = "visita"`.
+
+## Exemple ràpid
+
+```{r}
+plot_paired(an, vars = list("Pes (lliures)" = c("Prewt", "Postwt")),
+            time = c("Abans", "Després"))
+```
+
+## Com és el gràfic
+
+- **A dalt**: el nom de la variable i, a sota, el **p-valor** amb la prova
+  entre parèntesis i la **n** (persones que tenen la variable a totes les
+  visites, les mateixes que a la taula).
+- **Eix horitzontal**: les visites, en ordre.
+
+**Variables numèriques**
+
+- Cada persona és **un punt a cada visita**, i una **línia gris fina** uneix
+  els seus punts. Així es veu qui puja, qui baixa i qui es queda igual.
+- La **línia vermella** uneix les **mitjanes** de les visites: és la
+  tendència general.
+
+**Variables categòriques**
+
+- Una barra per visita que arriba al **100%**, dividida per categories, amb
+  el **%** de cada categoria escrit a dins.
+
+## Amb grups
+
+Amb `group` (per exemple, el tractament), surt **un requadre per a cada
+grup**, un al costat de l'altre, amb el mateix estil. Al títol de cada
+requadre hi ha el grup i la seva **n**.
+
+- **p-valor de dalt** (numèriques): el de la **comparació entre grups**,
+  com a l'última columna de la taula: *Canvi entre grups* (2 visites) o
+  *Evolució entre grups* (3 visites o més).
+- **Categòriques**: la taula no té p entre grups, i per això el títol de
+  cada requadre porta el p-valor de les visites dins d'aquell grup.
+
+```{r, fig.height = 4}
+plot_paired(an, vars = list("Pes (lliures)" = c("Prewt", "Postwt")),
+            time = c("Abans", "Després"), group = "Tractament")
+```
+
+## Quina prova es fa
+
+La mateixa que a `tab_paired()`, amb les mateixes regles. El manual de
+`tab_paired()` explica com es decideix (`mcs_manual("tab_paired")`).
+
+## Com s'escriu
+
+```r
+plot_paired(data, vars = NULL, id = NULL, time = NULL, group = NULL,
+            type = NULL, test = NULL, plot = "lines", digits = 1,
+            colors = NULL, p = TRUE, p_digits = 3,
+            combine = FALSE, ncol = NULL, language = NULL, theme = NULL)
+```
+
+L'únic argument obligatori és `data`. Amb dades d'una fila per persona i
+visita, també cal `id` i `time`.
+
+| Argument | Què fa | Per defecte |
+|----------------------|----------------------------------------------|------------------------------|
+| `data` | Les dades (un `data.frame`). | Obligatori |
+| `vars` | Les variables (un gràfic per variable) i el nom que es veu. | Totes les columnes |
+| `id` | Columna de la persona (una fila per persona i visita). | Cap |
+| `time` | Columna de la visita, o noms de les visites (una fila per persona). | V1, V2... |
+| `group` | Columna de grup (p. ex. tractament). | Cap (sense grups) |
+| `type` | Canvia el tipus d'una variable. | La funció el tria sola |
+| `test` | Força la prova paramètrica o no paramètrica. | La funció la tria sola |
+| `plot` | Gràfic de les numèriques: línies o boxplot. | `"lines"` |
+| `digits` | Decimals dels % de les categòriques. | `1` |
+| `colors` | Colors de les categories (i del boxplot). | Blau, taronja, verd, groc... |
+| `p` | Posa el p-valor a dalt. | `TRUE` (surt) |
+| `p_digits` | Decimals del p-valor. | `3` |
+| `combine` | Ajunta tots els gràfics en una sola figura. | `FALSE` (un gràfic per variable) |
+| `ncol` | Columnes de la figura quan `combine = TRUE`. | `2` |
+| `language` | Idioma dels noms de les proves. | `"ca"` |
+| `theme` | Estil visual. | `"mcs"` |
+
+`vars`, `id`, `time`, `type` i `test` funcionen exactament igual que a
+`tab_paired()`. `digits`, `colors`, `p`, `p_digits`, `combine`, `ncol`,
+`language` i `theme`, igual que a `plot_indep()`. Aquí s'expliquen els
+arguments nous.
+
+### `group`: comparar grups
+
+- Opcional. Ha de tenir el mateix valor a totes les visites de cada
+  persona, com a `tab_paired()`.
+- Els requadres surten en l'ordre dels nivells si és un **factor**, en ordre
+  **alfabètic** si és **text**, i en ordre numèric si és un **número**.
+
+### `plot`: gràfic de les numèriques
+
+| Opció | Què dibuixa |
+|----------------------|-------------------------------------------------------------|
+| `"lines"` (per defecte) | Un punt i una línia gris per persona, i la mitjana en vermell. |
+| `"box"` | Un boxplot per visita, sense línies. Va bé quan hi ha tantes persones que les línies no deixen veure res. |
+
+### `colors`
+
+A les categòriques, el color de cada categoria, com a `plot_indep()`. Amb
+`plot = "box"`, el primer color és el del boxplot. Les línies grises i la
+mitjana vermella no canvien.
+
+## Valors que falten (mancants)
+
+- A cada gràfic només hi ha les persones que tenen la variable a **totes**
+  les visites, igual que a la taula. La **n** diu quantes són.
+- Amb grups, les persones sense grup no surten (i surt un avís).
+
+## Fer servir els gràfics en un Rmd (Knit a Word)
+
+Com amb `plot_indep()`: escriu `plot_paired(...)` en un bloc de codi i tria
+la mida de la figura a la capçalera del bloc, amb `fig.width` (amplada) i
+`fig.height` (alçada), en polzades. Per a una pàgina A4 vertical, l'amplada
+màxima és d'unes 6.3 polzades.
+
+````
+---
+title: "Informe"
+output: word_document
+---
+
+`r ''````{r, echo = FALSE, fig.width = 6.3, fig.height = 4.5}
+library(mcstabs)
+an <- MASS::anorexia
+plot_paired(an, vars = list("Pes (lliures)" = c("Prewt", "Postwt")),
+            time = c("Abans", "Després"), group = "Treat")
+```
+````
+
+Amb `combine = TRUE`, fes la figura més alta: per exemple,
+`fig.height = 4.5` per cada fila de gràfics.
+
+## Guardar el gràfic en Word o PDF sense Rmd
+
+```r
+g <- plot_paired(an, vars = list("Pes" = c("Prewt", "Postwt")),
+                 time = c("Abans", "Després"))
+export_word(g, "grafic.docx")
+```
+
+El gràfic es guarda a l'amplada d'una pàgina A4 vertical (6.3 × 4
+polzades). Per canviar la mida: `width` i `height`, p. ex.
+`export_word(g, "grafic.docx", height = 5)`. Si hi ha diverses variables,
+els gràfics surten l'un a sota de l'altre (o en una sola figura si has fet
+servir `combine = TRUE`).
+
+Per guardar la taula i el gràfic **en el mateix document**, posa'ls en una
+llista; surten en aquest ordre:
+
+```r
+t <- tab_paired(an, vars = list("Pes" = c("Prewt", "Postwt")),
+                time = c("Abans", "Després"))
+export_word(list(t, g), "taula_i_grafic.docx")
+```
+
+Per fer-ho en **PDF**, el mateix amb `export_pdf()`:
+`export_pdf(list(t, g), "taula_i_grafic.pdf")`. Necessita el paquet
+`doconv` (instal·la'l un cop amb `install.packages("doconv")`) i tenir
+Microsoft Word o LibreOffice a l'ordinador.
+
+## Guardar un gràfic com a imatge sense Rmd
+
+```r
+g <- plot_paired(an, vars = list("Pes" = c("Prewt", "Postwt")),
+                 time = c("Abans", "Després"))
+ggplot2::ggsave("pes.png", g, width = 6.3, height = 4.2, dpi = 300)
+```
+
+## Veure la prova i el p-valor exacte
+
+```r
+g <- plot_paired(an, vars = list("Pes" = c("Prewt", "Postwt")),
+                 group = "Treat")
+attr(g, "tests")
+```
+
+## Més exemples
+
+### 1. Tres visites (una fila per pollet i dia), amb dietes
+
+```{r, fig.height = 4}
+plot_paired(cw, vars = c("weight" = "Pes (g)"), id = "Pollet", time = "Dia",
+            group = "Dieta")
+```
+
+### 2. Boxplot per visita
+
+```{r}
+plot_paired(cw, vars = c("weight" = "Pes (g)"), id = "Pollet", time = "Dia",
+            plot = "box")
+```
+
+### 3. Categòrica, amb grups
+
+```{r}
+plot_paired(an, vars = list("Pes < 85 lliures" = c("Baix_abans", "Baix_despres")),
+            time = c("Abans", "Després"), group = "Tractament")
+```
+
+### 4. Diverses variables en una sola figura
+
+```{r, fig.height = 4.2}
+plot_paired(an,
+            vars = list("Pes (lliures)"    = c("Prewt", "Postwt"),
+                        "Pes < 85 lliures" = c("Baix_abans", "Baix_despres")),
+            time = c("Abans", "Després"), combine = TRUE)
+```
+
+## Errors habituals
+
+| Missatge | Què has de fer |
+|------------------------------------|----------------------------------------------------|
+| *No es pot fer el gràfic de ...* (avís) | No hi ha dades per dibuixar (p. ex. la variable és tota NA). El gràfic surt buit amb el motiu escrit al mig. Revisa la variable amb `summary(data)`. |
+| *... té valors infinits (`Inf` o `-Inf`)* | Alguna variable té un valor infinit, normalment per una divisió per zero. Troba'l amb `summary(data)` i converteix-lo en `NA`: `data$x[is.infinite(data$x)] <- NA` (canvia `x` pel nom de la variable). |
+| *Amb dades en format llarg cal indicar `id`* (o `time`) | Les dades tenen una fila per persona i visita: afegeix `id` i `time`. Si tens una fila per persona, posa `vars` com a llista: `list("Pes" = c("pes_V1", "pes_V2"))`. |
+| *`group` ha de ser el nom d'una columna de `data`* | Escriu el nom entre cometes i comprova que existeix amb `names(data)`. |
+| *`group` ha de tenir el mateix valor a totes les visites de cada persona* | Alguna persona té grups diferents a visites diferents. Revisa-ho amb `table(data$pacient, data$grup)`. |
+| *Hi ha persones amb la mateixa visita repetida* | Cada persona només pot tenir una fila per visita. Busca les files repetides. |
+| *Aquestes columnes no són a `data`* | Algun nom de `vars` està mal escrit. Mira els noms correctes amb `names(data)`. |
+| *`plot` ha de ser "lines" o "box", no ...* | A `plot` només pots posar `"lines"` o `"box"`. |
+| *`p` ha de ser `TRUE` o `FALSE`* | Escriu `p = TRUE` o `p = FALSE`, sense cometes. Igual per a `combine`. |
+| Hi ha tantes línies que no es veu res | Posa `plot = "box"`. |
+| Els gràfics surten aixafats al Word | Fes la figura més gran amb `fig.height` a la capçalera del bloc. |
